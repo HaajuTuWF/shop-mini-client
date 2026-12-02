@@ -15,17 +15,3 @@ export const products: Product[] = [
   { id: 5, name: "Balo laptop 15 inch", price: 550000, image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQqXIbLHP29Ab0TQKXEK81NCKeRA8ukp3O2OuPw_NTOGw&s=10", category: "Phụ kiện", stock: 8 },
   { id: 6, name: "Chuột không dây", price: 245000, image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTtgru12G1KMmgSJv99W_EqXw_LSbZANeHmkzpGksQmVg&s=10", category: "Điện tử", stock: 15 },
 ];
-export function searchByPriceRange(
-  products: Product[],
-  min: number,
-  max: number
-): Product[] {
-  return products.filter((p) => p.price >= min && p.price <= max);
-}
-
-export function groupByCategory(products: Product[]): Record<string, number> {
-  return products.reduce<Record<string, number>>((acc, p) => {
-    acc[p.category] = (acc[p.category] ?? 0) + 1;
-    return acc;
-  }, {});
-}
