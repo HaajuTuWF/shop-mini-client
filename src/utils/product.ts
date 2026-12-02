@@ -9,16 +9,29 @@ export type ProductFilter = {
   sort?: SortOrder;
 };
 
+function normalizeText(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .trim()
+    .toLowerCase();
+}
+
 export function getCategories(products: Product[]): string[] {
   return [...new Set(products.map((p) => p.category))];
 }
 
-export function filterProducts(products: Product[], filter: ProductFilter = {}): Product[] {
+export function filterProducts(
+  products: Product[],
+  filter: ProductFilter = {}
+): Product[] {
   const { keyword = "", category, maxPrice, sort } = filter;
-  const kw = keyword.trim().toLowerCase();
+  const kw = normalizeText(keyword);
 
   const result = products.filter((p) => {
-    const matchKeyword = p.name.toLowerCase().includes(kw);
+    const matchKeyword = normalizeText(p.name).includes(kw);
     const matchCategory = !category || p.category === category;
     const matchPrice = maxPrice === undefined || p.price <= maxPrice;
     return matchKeyword && matchCategory && matchPrice;
@@ -28,6 +41,7 @@ export function filterProducts(products: Product[], filter: ProductFilter = {}):
   if (sort === "desc") return [...result].sort((a, b) => b.price - a.price);
   return result;
 }
+
 export function searchByPriceRange(
   products: Product[],
   min: number,
