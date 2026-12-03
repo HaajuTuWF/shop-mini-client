@@ -4,10 +4,9 @@ import type { Product } from "../data/products";
 type Props = {
   title: string;
   items: Product[];
-  onAdd: (product: Product) => void;
 };
 
-export default function ProductList({ title, items, onAdd }: Props) {
+export default function ProductList({ title, items }: Props) {
   return (
     <section className="container">
       <h2 className="section-title">
@@ -18,7 +17,7 @@ export default function ProductList({ title, items, onAdd }: Props) {
       ) : (
         <div className="product-grid">
           {items.map((p) => (
-            <ProductCard key={p.id} product={p} onAdd={onAdd} />
+            <ProductCard key={p.id} product={p} />
           ))}
         </div>
       )}

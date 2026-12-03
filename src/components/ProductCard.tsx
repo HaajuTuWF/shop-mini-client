@@ -1,23 +1,40 @@
+import { Link } from "react-router";
 import type { Product } from "../data/products";
 import { formatPrice } from "../utils/format";
+import { useCart } from "../hooks/useCart";
 
 type Props = {
   product: Product;
-  onAdd: (product: Product) => void;
 };
 
-export default function ProductCard({ product, onAdd }: Props) {
+export default function ProductCard({ product }: Props) {
+  const { add } = useCart();
   const outOfStock = product.stock === 0;
+
   return (
     <div className="product-card">
-      <img src={product.image} alt={product.name} />
+      <Link to={`/products/${product.id}`} className="product-image-wrapper">
+        <img src={product.image} alt={product.name} />
+        {outOfStock && <span className="out-of-stock-badge">Hết hàng</span>}
+      </Link>
       <div className="product-body">
-        <span className="product-category">{product.category}</span>
-        <h3>{product.name}</h3>
+        <Link
+          to={`/category/${encodeURIComponent(product.category)}`}
+          className="product-category product-category-link"
+        >
+          {product.category}
+        </Link>
+        <Link to={`/products/${product.id}`}>
+          <h3>{product.name}</h3>
+        </Link>
         <p className="product-price">{formatPrice(product.price)}</p>
         {outOfStock && <span className="badge-out">Hết hàng</span>}
-        <button className="btn" disabled={outOfStock} onClick={() => onAdd(product)}>
-          Thêm vào giỏ
+        <button
+          className="btn"
+          disabled={outOfStock}
+          onClick={() => add(product)}
+        >
+          {outOfStock ? "Hết hàng" : "Thêm vào giỏ"}
         </button>
       </div>
     </div>
