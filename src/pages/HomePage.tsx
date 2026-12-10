@@ -19,14 +19,50 @@ export default function HomePage() {
   const [inStockOnly, setInStockOnly] = useState(false);
 
   useEffect(() => {
-    getProducts()
-      .then((data) => setProducts(data))
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
+    let active = true;
+
+    async function loadProducts() {
+      setLoading(true);
+      setError("");
+      try {
+        const data = await getProducts();
+        if (active) {
+          setProducts(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (active) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : "Không thể kết nối tới máy chủ API";
+          setError(message);
+          setProducts([]);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadProducts();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  if (loading) return <p className="container status">Đang tải sản phẩm...</p>;
-  if (error) return <p className="container status error">{error}</p>;
+  if (loading) {
+    return <p className="container status">Đang tải sản phẩm từ hệ thống...</p>;
+  }
+
+  if (error) {
+    return (
+      <p className="container status error">
+        Lỗi tải dữ liệu: {error} (Kiểm tra server tại http://localhost:4000)
+      </p>
+    );
+  }
 
   const isFiltering = Boolean(
     keyword.trim() || category || sort || inStockOnly

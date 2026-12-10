@@ -6,6 +6,43 @@ import { getProducts } from "../services/productService";
 import { formatPrice } from "../utils/format";
 import { useCart } from "../hooks/useCart";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
+function normalizeDetailProduct(raw: any): Product {
+  const categoryName =
+    typeof raw.category === "string"
+      ? raw.category
+      : raw.category?.name || "Khác";
+
+  return {
+    ...raw,
+    id: Number(raw.id),
+    name: raw.name ?? "",
+    price: Number(raw.price ?? 0),
+    stock: Number(raw.stock ?? 0),
+    category: categoryName,
+    image: raw.image || raw.image_url || "",
+    description: raw.description || "",
+  };
+}
+
+async function fetchProductDetailById(id: string): Promise<Product | null> {
+  const res = await fetch(`${API_URL}/api/products/${encodeURIComponent(id)}`);
+  if (res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(
+      errBody.message || `Không tải được chi tiết sản phẩm (HTTP ${res.status})`
+    );
+  }
+  const data = await res.json();
+  const item = data?.data ?? data;
+  if (!item || item.id === undefined) return null;
+  return normalizeDetailProduct(item);
+}
+
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -19,32 +56,57 @@ export default function ProductDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
-    setQuantity(1);
 
-    getProducts()
-      .then((all) => {
+    async function loadDetail() {
+      if (!id) {
+        setProduct(undefined);
+        setRelatedProducts([]);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      setQuantity(1);
+
+      try {
+        const current = await fetchProductDetailById(id);
         if (cancelled) return;
-        const current = all.find((p) => p.id === Number(id));
-        setProduct(current);
+
+        setProduct(current ?? undefined);
+
         if (current) {
+          const all = await getProducts();
+          if (cancelled) return;
+
           const related = all
             .filter(
-              (p) => p.category === current.category && p.id !== current.id
+              (p) =>
+                p.category === current.category && Number(p.id) !== Number(current.id)
             )
             .slice(0, 3);
           setRelatedProducts(related);
         } else {
           setRelatedProducts([]);
         }
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Không thể kết nối tới máy chủ API"
+          );
+          setProduct(undefined);
+          setRelatedProducts([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDetail();
 
     return () => {
       cancelled = true;
