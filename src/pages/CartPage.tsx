@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useCart } from "../hooks/useCart";
 import type { CartItem } from "../utils/cart";
 import { formatPrice } from "../utils/format";
+import { AUTH_SESSION_KEY } from "../context/auth-context";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
@@ -17,6 +18,16 @@ type OrderInfo = {
   paymentMethod: "cod" | "bank";
   items: CartItem[];
   total: number;
+  paymentInstructions?: {
+    bank_name: string;
+    bank_code: string;
+    account_number: string;
+    account_name: string;
+    amount: number;
+    transfer_content: string;
+    qr_data_url: string | null;
+    qr_error?: string;
+  };
 };
 
 export default function CartPage() {
@@ -60,10 +71,28 @@ export default function CartPage() {
     setFormError("");
 
     try {
+      const savedSession = sessionStorage.getItem(AUTH_SESSION_KEY);
+      if (!savedSession) {
+        throw new Error("Vui lòng đăng nhập để đặt hàng");
+      }
+
+      let accessToken: string | undefined;
+      try {
+        accessToken = (
+          JSON.parse(savedSession) as { access_token?: string }
+        ).access_token;
+      } catch {
+        throw new Error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
+      }
+      if (!accessToken) {
+        throw new Error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
+      }
+
       const res = await fetch(`${API_URL}/api/orders`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           customer_name: nameTrim,
@@ -106,6 +135,7 @@ export default function CartPage() {
           savedOrder.total_amount !== undefined
             ? Number(savedOrder.total_amount)
             : total,
+        paymentInstructions: data.payment_instructions,
       };
 
       setCompletedOrder(newOrder);
@@ -131,9 +161,15 @@ export default function CartPage() {
   if (completedOrder) {
     return (
       <div className="container">
-        <div className="order-success">
+        <div
+          className={`order-success${completedOrder.paymentMethod === "bank" ? " order-success-bank" : ""}`}
+        >
           <div className="order-success-icon">✓</div>
-          <h2>Đặt hàng thành công!</h2>
+          <h2>
+            {completedOrder.paymentMethod === "bank"
+              ? "Đơn hàng đã được tạo"
+              : "Đặt hàng thành công!"}
+          </h2>
           <p className="order-code">
             Mã đơn hàng: <strong>{completedOrder.id}</strong> ·{" "}
             {completedOrder.createdAt}
@@ -159,6 +195,59 @@ export default function CartPage() {
               </p>
             )}
           </div>
+
+          {completedOrder.paymentMethod === "bank" && (
+            <section className="bank-transfer-panel" aria-labelledby="bank-transfer-title">
+              <h3 id="bank-transfer-title">Thông tin chuyển khoản</h3>
+              <p>
+                Vui lòng chuyển đúng số tiền và nội dung bên dưới. Đơn hàng sẽ
+                được xác nhận sau khi cửa hàng kiểm tra giao dịch.
+              </p>
+              {completedOrder.paymentInstructions ? (
+                <div className="bank-transfer-details">
+                  {completedOrder.paymentInstructions.qr_data_url ? (
+                    <img
+                      className="bank-transfer-qr"
+                      src={completedOrder.paymentInstructions.qr_data_url}
+                      alt={`Mã QR chuyển ${formatPrice(completedOrder.paymentInstructions.amount)} đến ${completedOrder.paymentInstructions.bank_name}`}
+                    />
+                  ) : (
+                    <p className="form-error" role="alert">
+                      {completedOrder.paymentInstructions.qr_error ||
+                        "Không thể tạo mã QR; vui lòng dùng thông tin tài khoản bên dưới."}
+                    </p>
+                  )}
+                  <dl>
+                    <div>
+                      <dt>Ngân hàng</dt>
+                      <dd>{completedOrder.paymentInstructions.bank_name}</dd>
+                    </div>
+                    <div>
+                      <dt>Chủ tài khoản</dt>
+                      <dd>{completedOrder.paymentInstructions.account_name}</dd>
+                    </div>
+                    <div>
+                      <dt>Số tài khoản</dt>
+                      <dd>{completedOrder.paymentInstructions.account_number}</dd>
+                    </div>
+                    <div>
+                      <dt>Số tiền</dt>
+                      <dd>{formatPrice(completedOrder.paymentInstructions.amount)}</dd>
+                    </div>
+                    <div>
+                      <dt>Nội dung chuyển khoản</dt>
+                      <dd>{completedOrder.paymentInstructions.transfer_content}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ) : (
+                <p className="form-error" role="alert">
+                  Đơn hàng đã được tạo nhưng chưa nhận được hướng dẫn chuyển
+                  khoản. Vui lòng liên hệ cửa hàng và cung cấp mã đơn hàng.
+                </p>
+              )}
+            </section>
+          )}
 
           <ul className="order-items-summary">
             {completedOrder.items.map(({ product, quantity }) => (
@@ -343,6 +432,12 @@ export default function CartPage() {
                   <option value="bank">Chuyển khoản ngân hàng</option>
                 </select>
               </label>
+              {paymentMethod === "bank" && (
+                <p className="bank-transfer-hint">
+                  Mã QR, số tiền và nội dung chuyển khoản sẽ hiển thị sau khi
+                  tạo đơn hàng.
+                </p>
+              )}
 
               <label>
                 Ghi chú (tùy chọn)

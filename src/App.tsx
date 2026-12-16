@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
+import type { ReactNode } from "react";
 import Layout from "./components/Layout";
 import AuthPage from "./pages/AuthPage";
 import AdminPage from "./pages/AdminPage";
@@ -26,6 +27,25 @@ function AdminRoute() {
   return <AdminPage />;
 }
 
+function AuthenticatedRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return <p className="container status">Đang kiểm tra phiên đăng nhập...</p>;
+  }
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}${location.hash}` }}
+        replace
+      />
+    );
+  }
+  return children;
+}
+
 function App() {
   return (
     <Routes>
@@ -36,7 +56,14 @@ function App() {
         <Route path="admin" element={<AdminRoute />} />
         <Route path="products/:id" element={<ProductDetailPage />} />
         <Route path="category/:name" element={<CategoryPage />} />
-        <Route path="cart" element={<CartPage />} />
+        <Route
+          path="cart"
+          element={
+            <AuthenticatedRoute>
+              <CartPage />
+            </AuthenticatedRoute>
+          }
+        />
         <Route path="about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

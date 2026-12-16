@@ -5,24 +5,37 @@ import type { Product } from "../data/products";
 import { getProducts } from "../services/productService";
 import { formatPrice } from "../utils/format";
 import { useCart } from "../hooks/useCart";
+import { useAuth } from "../context/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
-function normalizeDetailProduct(raw: any): Product {
+function normalizeDetailProduct(raw: unknown): Product | null {
+  if (!raw || typeof raw !== "object" || !("id" in raw)) return null;
+  const record = raw as Record<string, unknown>;
   const categoryName =
-    typeof raw.category === "string"
-      ? raw.category
-      : raw.category?.name || "Khác";
+    typeof record.category === "string"
+      ? record.category
+      : record.category &&
+          typeof record.category === "object" &&
+          "name" in record.category &&
+          typeof record.category.name === "string"
+        ? record.category.name
+        : "Khác";
 
   return {
-    ...raw,
-    id: Number(raw.id),
-    name: raw.name ?? "",
-    price: Number(raw.price ?? 0),
-    stock: Number(raw.stock ?? 0),
+    id: Number(record.id),
+    name: typeof record.name === "string" ? record.name : "",
+    price: Number(record.price ?? 0),
+    stock: Number(record.stock ?? 0),
     category: categoryName,
-    image: raw.image || raw.image_url || "",
-    description: raw.description || "",
+    image:
+      typeof record.image === "string"
+        ? record.image
+        : typeof record.image_url === "string"
+          ? record.image_url
+          : "",
+    description:
+      typeof record.description === "string" ? record.description : "",
   };
 }
 
@@ -37,9 +50,9 @@ async function fetchProductDetailById(id: string): Promise<Product | null> {
       errBody.message || `Không tải được chi tiết sản phẩm (HTTP ${res.status})`
     );
   }
-  const data = await res.json();
-  const item = data?.data ?? data;
-  if (!item || item.id === undefined) return null;
+  const data: unknown = await res.json();
+  const item =
+    data && typeof data === "object" && "data" in data ? data.data : data;
   return normalizeDetailProduct(item);
 }
 
@@ -47,6 +60,7 @@ export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { add } = useCart();
+  const { user } = useAuth();
 
   const [product, setProduct] = useState<Product | undefined>(undefined);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
@@ -128,8 +142,20 @@ export default function ProductDetailPage() {
   }
 
   const handleBuy = () => {
+    if (!user) {
+      navigate("/login", { state: { from: "/cart" } });
+      return;
+    }
     add(product, quantity);
     navigate("/cart");
+  };
+
+  const handleAddToCart = () => {
+    if (!user) {
+      navigate("/login", { state: { from: "/cart" } });
+      return;
+    }
+    add(product, quantity);
   };
 
   return (
@@ -165,13 +191,13 @@ export default function ProductDetailPage() {
                 }}
               />
               <button className="btn" onClick={handleBuy}>
-                Mua ngay
+                {user ? "Mua ngay" : "Đăng nhập để mua"}
               </button>
               <button
                 className="btn btn-outline"
-                onClick={() => add(product, quantity)}
+                onClick={handleAddToCart}
               >
-                Thêm vào giỏ
+                {user ? "Thêm vào giỏ" : "Đăng nhập để mua"}
               </button>
             </div>
           ) : (

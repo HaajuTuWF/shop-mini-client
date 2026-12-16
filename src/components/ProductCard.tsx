@@ -1,7 +1,8 @@
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type { Product } from "../data/products";
 import { formatPrice } from "../utils/format";
 import { useCart } from "../hooks/useCart";
+import { useAuth } from "../context/useAuth";
 
 type Props = {
   product: Product;
@@ -9,7 +10,17 @@ type Props = {
 
 export default function ProductCard({ product }: Props) {
   const { add } = useCart();
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const outOfStock = product.stock === 0;
+
+  function handleAddToCart() {
+    if (!user) {
+      navigate("/login", { state: { from: "/cart" } });
+      return;
+    }
+    add(product);
+  }
 
   return (
     <div className="product-card">
@@ -32,9 +43,13 @@ export default function ProductCard({ product }: Props) {
         <button
           className="btn"
           disabled={outOfStock}
-          onClick={() => add(product)}
+          onClick={handleAddToCart}
         >
-          {outOfStock ? "Hết hàng" : "Thêm vào giỏ"}
+          {outOfStock
+            ? "Hết hàng"
+            : user
+              ? "Thêm vào giỏ"
+              : "Đăng nhập để mua"}
         </button>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../context/useAuth";
 
 interface AuthPageProps {
@@ -11,6 +11,13 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === "register";
   const { user, loading, restoreError, login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnPath =
+    typeof location.state?.from === "string" &&
+    location.state.from.startsWith("/") &&
+    !location.state.from.startsWith("//")
+      ? location.state.from
+      : null;
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,9 +27,11 @@ export default function AuthPage({ mode }: AuthPageProps) {
 
   useEffect(() => {
     if (user) {
-      navigate(user.role === "admin" ? "/admin" : "/", { replace: true });
+      navigate(returnPath || (user.role === "admin" ? "/admin" : "/"), {
+        replace: true,
+      });
     }
-  }, [navigate, user]);
+  }, [navigate, returnPath, user]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +50,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
         );
         return;
       }
-      navigate(authenticatedUser.role === "admin" ? "/admin" : "/", {
+      navigate(returnPath || (authenticatedUser.role === "admin" ? "/admin" : "/"), {
         replace: true,
       });
     } catch (submitError) {
