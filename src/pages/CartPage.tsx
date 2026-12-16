@@ -5,6 +5,8 @@ import { useCart } from "../hooks/useCart";
 import type { CartItem } from "../utils/cart";
 import { formatPrice } from "../utils/format";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
 type OrderInfo = {
   id: string;
   createdAt: string;
@@ -17,18 +19,6 @@ type OrderInfo = {
   total: number;
 };
 
-const ORDERS_STORAGE_KEY = "shopmini-orders";
-
-function saveMockOrder(order: OrderInfo) {
-  try {
-    const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
-    const prev: OrderInfo[] = raw ? JSON.parse(raw) : [];
-    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify([order, ...prev]));
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn localStorage
-  }
-}
-
 export default function CartPage() {
   const { items, total, changeQuantity, remove, clear } = useCart();
 
@@ -39,9 +29,10 @@ export default function CartPage() {
   const [note, setNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "bank">("cod");
   const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<OrderInfo | null>(null);
 
-  const handleCheckoutSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleCheckoutSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const nameTrim = customerName.trim();
@@ -49,7 +40,9 @@ export default function CartPage() {
     const addressTrim = address.trim();
 
     if (!nameTrim || !phoneTrim || !addressTrim) {
-      setFormError("Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ giao hàng.");
+      setFormError(
+        "Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ giao hàng."
+      );
       return;
     }
 
@@ -58,23 +51,80 @@ export default function CartPage() {
       return;
     }
 
-    const newOrder: OrderInfo = {
-      id: `DH-${Date.now().toString().slice(-6)}`,
-      createdAt: new Date().toLocaleString("vi-VN"),
-      customerName: nameTrim,
-      phone: phoneTrim,
-      address: addressTrim,
-      note: note.trim(),
-      paymentMethod,
-      items: [...items],
-      total,
-    };
+    if (items.length === 0) {
+      setFormError("Giỏ hàng đang trống.");
+      return;
+    }
 
-    saveMockOrder(newOrder);
-    setCompletedOrder(newOrder);
-    setShowCheckout(false);
+    setSubmitting(true);
     setFormError("");
-    clear();
+
+    try {
+      const res = await fetch(`${API_URL}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          customer_name: nameTrim,
+          customer_phone: phoneTrim,
+          customer_address: addressTrim,
+          note: note.trim(),
+          payment_method: paymentMethod,
+          items: items.map(({ product, quantity }) => ({
+            product_id: product.id,
+            quantity,
+          })),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          data.message || `Không thể lưu đơn hàng (HTTP ${res.status})`
+        );
+      }
+
+      const savedOrder = data.order ?? {};
+      const orderId = savedOrder.id
+        ? `DH-${savedOrder.id}`
+        : `DH-${Date.now().toString().slice(-6)}`;
+
+      const newOrder: OrderInfo = {
+        id: orderId,
+        createdAt: savedOrder.created_at
+          ? new Date(savedOrder.created_at).toLocaleString("vi-VN")
+          : new Date().toLocaleString("vi-VN"),
+        customerName: savedOrder.customer_name || nameTrim,
+        phone: savedOrder.customer_phone || phoneTrim,
+        address: savedOrder.customer_address || addressTrim,
+        note: savedOrder.note ?? note.trim(),
+        paymentMethod:
+          savedOrder.payment_method === "bank" ? "bank" : paymentMethod,
+        items: [...items],
+        total:
+          savedOrder.total_amount !== undefined
+            ? Number(savedOrder.total_amount)
+            : total,
+      };
+
+      setCompletedOrder(newOrder);
+      setShowCheckout(false);
+      setFormError("");
+      setCustomerName("");
+      setPhone("");
+      setAddress("");
+      setNote("");
+      clear();
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Lỗi kết nối khi gửi đơn hàng tới máy chủ."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // 1. Màn hình xác nhận sau khi đặt hàng thành công
@@ -85,12 +135,14 @@ export default function CartPage() {
           <div className="order-success-icon">✓</div>
           <h2>Đặt hàng thành công!</h2>
           <p className="order-code">
-            Mã đơn hàng: <strong>{completedOrder.id}</strong> · {completedOrder.createdAt}
+            Mã đơn hàng: <strong>{completedOrder.id}</strong> ·{" "}
+            {completedOrder.createdAt}
           </p>
 
           <div className="order-info-box">
             <p>
-              <strong>Người nhận:</strong> {completedOrder.customerName} ({completedOrder.phone})
+              <strong>Người nhận:</strong> {completedOrder.customerName} (
+              {completedOrder.phone})
             </p>
             <p>
               <strong>Địa chỉ:</strong> {completedOrder.address}
@@ -149,7 +201,7 @@ export default function CartPage() {
     <div className="container">
       <div className="cart-page-head">
         <h2 className="section-title">Giỏ hàng</h2>
-        <button className="clear-btn" onClick={clear}>
+        <button className="clear-btn" onClick={clear} disabled={submitting}>
           Xóa hết
         </button>
       </div>
@@ -168,7 +220,10 @@ export default function CartPage() {
           {items.map(({ product, quantity }) => (
             <tr key={product.id}>
               <td>
-                <Link to={`/products/${product.id}`} className="cart-product-cell">
+                <Link
+                  to={`/products/${product.id}`}
+                  className="cart-product-cell"
+                >
                   <img
                     src={product.image}
                     alt={product.name}
@@ -180,13 +235,16 @@ export default function CartPage() {
               <td>{formatPrice(product.price)}</td>
               <td>
                 <div className="qty">
-                  <button onClick={() => changeQuantity(product.id, quantity - 1)}>
+                  <button
+                    onClick={() => changeQuantity(product.id, quantity - 1)}
+                    disabled={submitting}
+                  >
                     −
                   </button>
                   <span>{quantity}</span>
                   <button
                     onClick={() => changeQuantity(product.id, quantity + 1)}
-                    disabled={quantity >= product.stock}
+                    disabled={submitting || quantity >= product.stock}
                   >
                     +
                   </button>
@@ -194,7 +252,11 @@ export default function CartPage() {
               </td>
               <td>{formatPrice(product.price * quantity)}</td>
               <td>
-                <button className="link-btn" onClick={() => remove(product.id)}>
+                <button
+                  className="link-btn"
+                  onClick={() => remove(product.id)}
+                  disabled={submitting}
+                >
                   Xóa
                 </button>
               </td>
@@ -215,7 +277,7 @@ export default function CartPage() {
       {showCheckout && (
         <div
           className="modal-backdrop"
-          onClick={() => setShowCheckout(false)}
+          onClick={() => !submitting && setShowCheckout(false)}
         >
           <div
             className="checkout-modal"
@@ -227,6 +289,7 @@ export default function CartPage() {
                 type="button"
                 className="icon-btn"
                 onClick={() => setShowCheckout(false)}
+                disabled={submitting}
                 aria-label="Đóng"
               >
                 ✕
@@ -241,6 +304,7 @@ export default function CartPage() {
                   placeholder="Nguyễn Văn A"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
+                  disabled={submitting}
                 />
               </label>
 
@@ -251,6 +315,7 @@ export default function CartPage() {
                   placeholder="0901234567"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                  disabled={submitting}
                 />
               </label>
 
@@ -261,6 +326,7 @@ export default function CartPage() {
                   placeholder="Số nhà, đường, phường/xã, quận/huyện..."
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
+                  disabled={submitting}
                 />
               </label>
 
@@ -271,6 +337,7 @@ export default function CartPage() {
                   onChange={(e) =>
                     setPaymentMethod(e.target.value as "cod" | "bank")
                   }
+                  disabled={submitting}
                 >
                   <option value="cod">Thanh toán khi nhận hàng (COD)</option>
                   <option value="bank">Chuyển khoản ngân hàng</option>
@@ -284,6 +351,7 @@ export default function CartPage() {
                   placeholder="Giao giờ hành chính..."
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
+                  disabled={submitting}
                 />
               </label>
 
@@ -298,11 +366,12 @@ export default function CartPage() {
                     type="button"
                     className="btn btn-outline"
                     onClick={() => setShowCheckout(false)}
+                    disabled={submitting}
                   >
                     Hủy
                   </button>
-                  <button type="submit" className="btn">
-                    Xác nhận đặt hàng
+                  <button type="submit" className="btn" disabled={submitting}>
+                    {submitting ? "Đang lưu đơn..." : "Xác nhận đặt hàng"}
                   </button>
                 </div>
               </div>
